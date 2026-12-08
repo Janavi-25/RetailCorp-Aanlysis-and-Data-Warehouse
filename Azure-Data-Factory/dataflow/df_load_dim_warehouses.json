@@ -1,0 +1,88 @@
+{
+	"name": "df_load_dim_warehouses",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_inventory",
+						"type": "DatasetReference"
+					},
+					"name": "SrcInventory"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_dim_warehouses",
+						"type": "DatasetReference"
+					},
+					"name": "SinkWarehouses",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "AggDistinctWarehouses"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "AlterUpsertWarehouse"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          snapshot_id as string,",
+				"          snapshot_date as string,",
+				"          warehouse_id as string,",
+				"          product_id as string,",
+				"          product_name as string,",
+				"          category as string,",
+				"          qty_on_hand as integer,",
+				"          qty_reserved as integer,",
+				"          qty_in_transit as integer,",
+				"          unit_cost as double,",
+				"          total_inventory_value as double,",
+				"          days_of_supply as double,",
+				"          last_received_date as string,",
+				"          reorder_triggered as boolean",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     documentForm: 'arrayOfDocuments') ~> SrcInventory",
+				"select1 aggregate(groupBy(warehouse_id),",
+				"     warehouse_count = count()) ~> AggDistinctWarehouses",
+				"SrcInventory select(mapColumn(",
+				"          warehouse_id",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"AggDistinctWarehouses alterRow(upsertIf(true())) ~> AlterUpsertWarehouse",
+				"AlterUpsertWarehouse sink(allowSchemaDrift: false,",
+				"     validateSchema: true,",
+				"     input(",
+				"          warehouse_id as string",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:false,",
+				"     updateable:false,",
+				"     upsertable:true,",
+				"     keys:['warehouse_id'],",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          warehouse_id",
+				"     )) ~> SinkWarehouses"
+			]
+		}
+	}
+}

@@ -1,0 +1,141 @@
+{
+	"name": "df_load_fact_orders",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_orders",
+						"type": "DatasetReference"
+					},
+					"name": "SrcFactOrders"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_fact_orders",
+						"type": "DatasetReference"
+					},
+					"name": "SnkFactOrders",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "SelOrderHeaders"
+				},
+				{
+					"name": "CastOrderHeaders"
+				},
+				{
+					"name": "DrvOrderTime"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          order_id as string,",
+				"          customer_id as string,",
+				"          order_date as string,",
+				"          order_time as string,",
+				"          channel as string,",
+				"          status as string,",
+				"          payment_mode as string,",
+				"          subtotal_amount as double,",
+				"          tax_amount as double,",
+				"          shipping_charge as integer,",
+				"          total_amount as double,",
+				"          delivery_city as string,",
+				"          warehouse_id as string,",
+				"          is_gift as boolean,",
+				"          expected_delivery_date as string,",
+				"          actual_delivery_date as string,",
+				"          items as (order_id as string, product_id as string, product_name as string, quantity as integer, unit_price as double, discount_pct as double, line_total as double)[]",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     documentForm: 'arrayOfDocuments') ~> SrcFactOrders",
+				"CastOrderHeaders select(mapColumn(",
+				"          order_id,",
+				"          customer_id,",
+				"          order_date,",
+				"          order_time,",
+				"          channel,",
+				"          status,",
+				"          payment_mode,",
+				"          subtotal_amount,",
+				"          tax_amount,",
+				"          shipping_charge,",
+				"          total_amount,",
+				"          delivery_city,",
+				"          warehouse_id,",
+				"          is_gift,",
+				"          expected_delivery_date,",
+				"          actual_delivery_date",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelOrderHeaders",
+				"SrcFactOrders cast(output(",
+				"          order_date as date 'yyyy-MM-dd',",
+				"          order_time as string,",
+				"          is_gift as boolean,",
+				"          expected_delivery_date as date 'yyyy-MM-dd',",
+				"          actual_delivery_date as date 'yyyy-MM-dd'",
+				"     ),",
+				"     errors: true) ~> CastOrderHeaders",
+				"SelOrderHeaders derive(order_time = toTimestamp(order_time, 'H:mm:ss')) ~> DrvOrderTime",
+				"DrvOrderTime sink(allowSchemaDrift: false,",
+				"     validateSchema: true,",
+				"     input(",
+				"          order_id as string,",
+				"          customer_id as string,",
+				"          order_date as date,",
+				"          order_time as timestamp,",
+				"          channel as string,",
+				"          status as string,",
+				"          payment_mode as string,",
+				"          subtotal_amount as decimal(14,2),",
+				"          tax_amount as decimal(12,2),",
+				"          shipping_charge as decimal(10,2),",
+				"          total_amount as decimal(14,2),",
+				"          delivery_city as string,",
+				"          warehouse_id as string,",
+				"          is_gift as boolean,",
+				"          expected_delivery_date as date,",
+				"          actual_delivery_date as date",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:true,",
+				"     updateable:false,",
+				"     upsertable:false,",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          order_id,",
+				"          customer_id,",
+				"          order_date,",
+				"          order_time,",
+				"          channel,",
+				"          status,",
+				"          payment_mode,",
+				"          subtotal_amount,",
+				"          tax_amount,",
+				"          shipping_charge,",
+				"          total_amount,",
+				"          delivery_city,",
+				"          warehouse_id,",
+				"          is_gift,",
+				"          expected_delivery_date,",
+				"          actual_delivery_date",
+				"     )) ~> SnkFactOrders"
+			]
+		}
+	}
+}

@@ -1,0 +1,22 @@
+{
+	"name": "ds_sql_dim_warehouses",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "ls_sql_retailcorp",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "AzureSqlTable",
+		"schema": [
+			{
+				"name": "warehouse_id",
+				"type": "varchar"
+			}
+		],
+		"typeProperties": {
+			"schema": "dbo",
+			"table": "dim_warehouses"
+		}
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

@@ -1,0 +1,120 @@
+{
+	"name": "df_load_fact_returns",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_returns",
+						"type": "DatasetReference"
+					},
+					"name": "SrcReturns"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_fact_returns",
+						"type": "DatasetReference"
+					},
+					"name": "SnkFactReturns",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "SelReturns"
+				},
+				{
+					"name": "CastReturns"
+				},
+				{
+					"name": "DrvReturns"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          return_id as string,",
+				"          order_id as string,",
+				"          customer_id as string,",
+				"          return_date as string,",
+				"          reason as string,",
+				"          return_status as string,",
+				"          refund_amount as string,",
+				"          refund_mode as string,",
+				"          refund_date as string,",
+				"          restocking_fee as string,",
+				"          condition_on_return as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> SrcReturns",
+				"SrcReturns select(mapColumn(",
+				"          return_id,",
+				"          order_id,",
+				"          customer_id,",
+				"          return_date,",
+				"          reason,",
+				"          return_status,",
+				"          refund_amount,",
+				"          refund_mode,",
+				"          refund_date,",
+				"          restocking_fee,",
+				"          condition_on_return",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelReturns",
+				"SelReturns cast(output(",
+				"          return_date as date,",
+				"          refund_amount as string,",
+				"          refund_date as date,",
+				"          restocking_fee as string",
+				"     ),",
+				"     errors: true) ~> CastReturns",
+				"CastReturns derive(rejected_flag = iif(return_status == 'Rejected', 1, 0)) ~> DrvReturns",
+				"DrvReturns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     input(",
+				"          return_id as string,",
+				"          order_id as string,",
+				"          customer_id as string,",
+				"          return_date as date,",
+				"          reason as string,",
+				"          return_status as string,",
+				"          refund_amount as decimal(14,2),",
+				"          refund_mode as string,",
+				"          refund_date as date,",
+				"          restocking_fee as decimal(10,2),",
+				"          condition_on_return as string,",
+				"          rejected_flag as boolean",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:true,",
+				"     updateable:false,",
+				"     upsertable:false,",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          return_id,",
+				"          order_id,",
+				"          customer_id,",
+				"          return_date,",
+				"          reason,",
+				"          return_status,",
+				"          refund_amount,",
+				"          refund_mode,",
+				"          refund_date,",
+				"          condition_on_return,",
+				"          restocking_fee,",
+				"          rejected_flag",
+				"     )) ~> SnkFactReturns"
+			]
+		}
+	}
+}

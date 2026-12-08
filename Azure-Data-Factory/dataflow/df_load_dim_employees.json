@@ -1,0 +1,190 @@
+{
+	"name": "df_load_dim_employees",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_employees",
+						"type": "DatasetReference"
+					},
+					"name": "SrcEmployees"
+				},
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_employees",
+						"type": "DatasetReference"
+					},
+					"name": "SrcManagerIDs"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_dim_employees",
+						"type": "DatasetReference"
+					},
+					"name": "SinkEmployees",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "CstDattype"
+				},
+				{
+					"name": "FltNonNullManagerid"
+				},
+				{
+					"name": "aggregate"
+				},
+				{
+					"name": "JnMAnagerIDS"
+				},
+				{
+					"name": "DrvISManager"
+				},
+				{
+					"name": "selEmployee"
+				},
+				{
+					"name": "UpsertEmployee"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          employee_id as string,",
+				"          first_name as string,",
+				"          last_name as string,",
+				"          email as string,",
+				"          phone as string,",
+				"          department as string,",
+				"          designation as string,",
+				"          city as string,",
+				"          date_of_joining as string,",
+				"          date_of_birth as string,",
+				"          education as string,",
+				"          base_salary as double,",
+				"          performance_rating as double,",
+				"          manager_id as string,",
+				"          is_active as boolean,",
+				"          annual_leaves_remaining as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     documentForm: 'arrayOfDocuments') ~> SrcEmployees",
+				"source(output(",
+				"          employee_id as string,",
+				"          first_name as string,",
+				"          last_name as string,",
+				"          email as string,",
+				"          phone as string,",
+				"          department as string,",
+				"          designation as string,",
+				"          city as string,",
+				"          date_of_joining as string,",
+				"          date_of_birth as string,",
+				"          education as string,",
+				"          base_salary as double,",
+				"          performance_rating as double,",
+				"          manager_id as string,",
+				"          is_active as boolean,",
+				"          annual_leaves_remaining as integer",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     documentForm: 'arrayOfDocuments') ~> SrcManagerIDs",
+				"SrcEmployees cast(output(",
+				"          employee_id as string",
+				"     ),",
+				"     errors: true) ~> CstDattype",
+				"SrcManagerIDs filter(!isNull(manager_id)) ~> FltNonNullManagerid",
+				"FltNonNullManagerid aggregate(groupBy(manager_id),",
+				"     manager_count = count()) ~> aggregate",
+				"CstDattype, aggregate join(employee_id == aggregate@manager_id,",
+				"     joinType:'left',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     broadcast: 'auto')~> JnMAnagerIDS",
+				"JnMAnagerIDS derive(is_manager = iif(isNull(manager_count), false(), true())) ~> DrvISManager",
+				"DrvISManager select(mapColumn(",
+				"          employee_id,",
+				"          first_name,",
+				"          last_name,",
+				"          email,",
+				"          phone,",
+				"          department,",
+				"          designation,",
+				"          city,",
+				"          date_of_joining,",
+				"          date_of_birth,",
+				"          education,",
+				"          base_salary,",
+				"          performance_rating,",
+				"          manager_id = SrcEmployees@manager_id,",
+				"          is_active,",
+				"          annual_leaves_remaining,",
+				"          is_manager",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selEmployee",
+				"selEmployee alterRow(upsertIf(true())) ~> UpsertEmployee",
+				"UpsertEmployee sink(allowSchemaDrift: false,",
+				"     validateSchema: true,",
+				"     input(",
+				"          employee_id as string,",
+				"          first_name as string,",
+				"          last_name as string,",
+				"          email as string,",
+				"          phone as string,",
+				"          department as string,",
+				"          designation as string,",
+				"          city as string,",
+				"          date_of_joining as date,",
+				"          date_of_birth as date,",
+				"          education as string,",
+				"          base_salary as decimal(12,2),",
+				"          performance_rating as decimal(3,1),",
+				"          manager_id as string,",
+				"          is_active as boolean,",
+				"          annual_leaves_remaining as integer,",
+				"          is_manager as boolean",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:false,",
+				"     updateable:false,",
+				"     upsertable:true,",
+				"     keys:['employee_id'],",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          employee_id,",
+				"          first_name,",
+				"          last_name,",
+				"          email,",
+				"          phone,",
+				"          department,",
+				"          designation,",
+				"          city,",
+				"          date_of_joining,",
+				"          date_of_birth,",
+				"          education,",
+				"          base_salary,",
+				"          performance_rating,",
+				"          manager_id,",
+				"          is_active,",
+				"          annual_leaves_remaining,",
+				"          is_manager",
+				"     )) ~> SinkEmployees"
+			]
+		}
+	}
+}

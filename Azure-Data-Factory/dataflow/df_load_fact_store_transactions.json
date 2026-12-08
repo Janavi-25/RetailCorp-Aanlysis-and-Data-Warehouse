@@ -1,0 +1,142 @@
+{
+	"name": "df_load_fact_store_transactions",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_store_transactions",
+						"type": "DatasetReference"
+					},
+					"name": "SrcTransactions"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_fact_store_transactions",
+						"type": "DatasetReference"
+					},
+					"name": "SnkFactStoreTransactions",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "SelStoreTransaction"
+				},
+				{
+					"name": "CastStoreTranscation"
+				},
+				{
+					"name": "DrvStoreTransactions"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          transaction_id as string,",
+				"          store_id as string,",
+				"          store_name as string,",
+				"          city as string,",
+				"          transaction_date as string,",
+				"          transaction_time as string,",
+				"          cashier_employee_id as string,",
+				"          customer_id as string,",
+				"          num_products as string,",
+				"          gross_amount as string,",
+				"          discount_amount as string,",
+				"          net_amount as string,",
+				"          payment_mode as string,",
+				"          invoice_number as string,",
+				"          is_returned as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> SrcTransactions",
+				"SrcTransactions select(mapColumn(",
+				"          transaction_id,",
+				"          store_id,",
+				"          store_name,",
+				"          city,",
+				"          transaction_date,",
+				"          transaction_time,",
+				"          cashier_employee_id,",
+				"          customer_id,",
+				"          num_products,",
+				"          gross_amount,",
+				"          discount_amount,",
+				"          net_amount,",
+				"          payment_mode,",
+				"          invoice_number,",
+				"          is_returned",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelStoreTransaction",
+				"SelStoreTransaction cast(output(",
+				"          transaction_date as date,",
+				"          num_products as decimal(10,0) '000,000,000.000',",
+				"          gross_amount as decimal(10,0) '000,000,000.000',",
+				"          discount_amount as decimal(10,0) '000,000,000.000',",
+				"          net_amount as decimal(10,0) '000,000,000.000',",
+				"          is_returned as boolean",
+				"     ),",
+				"     errors: true) ~> CastStoreTranscation",
+				"CastStoreTranscation derive(transaction_year = year(transaction_date),",
+				"          transaction_month = month(transaction_date),",
+				"          transaction_time = toTimestamp(transaction_time, 'HH:mm')) ~> DrvStoreTransactions",
+				"DrvStoreTransactions sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     input(",
+				"          transaction_id as string,",
+				"          store_id as string,",
+				"          store_name as string,",
+				"          city as string,",
+				"          transaction_date as date,",
+				"          transaction_time as timestamp,",
+				"          transaction_year as integer,",
+				"          transaction_month as integer,",
+				"          cashier_employee_id as string,",
+				"          customer_id as string,",
+				"          num_products as integer,",
+				"          gross_amount as decimal(12,2),",
+				"          discount_amount as decimal(10,2),",
+				"          net_amount as decimal(12,2),",
+				"          payment_mode as string,",
+				"          invoice_number as string,",
+				"          is_returned as boolean",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:true,",
+				"     updateable:false,",
+				"     upsertable:false,",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          transaction_id,",
+				"          store_id,",
+				"          store_name,",
+				"          city,",
+				"          transaction_date,",
+				"          transaction_time,",
+				"          transaction_year,",
+				"          transaction_month,",
+				"          cashier_employee_id,",
+				"          customer_id,",
+				"          num_products,",
+				"          gross_amount,",
+				"          discount_amount,",
+				"          net_amount,",
+				"          payment_mode,",
+				"          invoice_number,",
+				"          is_returned",
+				"     )) ~> SnkFactStoreTransactions"
+			]
+		}
+	}
+}

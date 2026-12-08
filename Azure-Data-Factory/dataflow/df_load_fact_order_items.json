@@ -1,0 +1,115 @@
+{
+	"name": "df_load_fact_order_items",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_orders",
+						"type": "DatasetReference"
+					},
+					"name": "source1"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_fact_order_items",
+						"type": "DatasetReference"
+					},
+					"name": "SnkOrderItem",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "FlFlattenOrderItems"
+				},
+				{
+					"name": "SelOrderItemColumns"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          order_id as string,",
+				"          customer_id as string,",
+				"          order_date as string,",
+				"          order_time as string,",
+				"          channel as string,",
+				"          status as string,",
+				"          payment_mode as string,",
+				"          subtotal_amount as double,",
+				"          tax_amount as double,",
+				"          shipping_charge as integer,",
+				"          total_amount as double,",
+				"          delivery_city as string,",
+				"          warehouse_id as string,",
+				"          is_gift as boolean,",
+				"          expected_delivery_date as string,",
+				"          actual_delivery_date as string,",
+				"          items as (order_id as string, product_id as string, product_name as string, quantity as integer, unit_price as double, discount_pct as double, line_total as double)[]",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false,",
+				"     documentForm: 'arrayOfDocuments') ~> source1",
+				"source1 foldDown(unroll(items),",
+				"     mapColumn(",
+				"          order_id = items.order_id,",
+				"          product_id = items.product_id,",
+				"          product_name = items.product_name,",
+				"          quantity = items.quantity,",
+				"          unit_price = items.unit_price,",
+				"          discount_pct = items.discount_pct,",
+				"          line_total = items.line_total",
+				"     ),",
+				"     skipDuplicateMapInputs: false,",
+				"     skipDuplicateMapOutputs: false) ~> FlFlattenOrderItems",
+				"FlFlattenOrderItems select(mapColumn(",
+				"          order_id,",
+				"          product_id,",
+				"          product_name,",
+				"          quantity,",
+				"          unit_price,",
+				"          discount_pct,",
+				"          line_total",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> SelOrderItemColumns",
+				"SelOrderItemColumns sink(allowSchemaDrift: false,",
+				"     validateSchema: true,",
+				"     input(",
+				"          order_item_id as integer,",
+				"          order_id as string,",
+				"          product_id as string,",
+				"          product_name as string,",
+				"          quantity as integer,",
+				"          unit_price as decimal(12,2),",
+				"          discount_pct as decimal(5,2),",
+				"          line_total as decimal(14,2)",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:true,",
+				"     updateable:false,",
+				"     upsertable:false,",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          order_id,",
+				"          product_id,",
+				"          product_name,",
+				"          quantity,",
+				"          unit_price,",
+				"          discount_pct,",
+				"          line_total",
+				"     )) ~> SnkOrderItem"
+			]
+		}
+	}
+}

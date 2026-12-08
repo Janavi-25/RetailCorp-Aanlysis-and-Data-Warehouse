@@ -1,0 +1,102 @@
+{
+	"name": "pl_build_aggregations",
+	"properties": {
+		"activities": [
+			{
+				"name": "SQL_Build_Monthly_Revenue",
+				"type": "Script",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_sql_retailcorp",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "NonQuery",
+							"text": "\nSET XACT_ABORT ON;\n\nBEGIN TRANSACTION;\n\n-- Fully refresh the aggregation table\nDELETE FROM dbo.agg_monthly_revenue;\n\nWITH OnlineRevenue AS\n(\n    SELECT\n        COALESCE(NULLIF(LTRIM(RTRIM(delivery_city)), ''), 'Unknown') AS city,\n        YEAR(order_date) AS revenue_year,\n        MONTH(order_date) AS revenue_month,\n        SUM(total_amount) AS online_order_revenue,\n        COUNT(*) AS online_order_count\n    FROM dbo.fact_orders\n    GROUP BY\n        COALESCE(NULLIF(LTRIM(RTRIM(delivery_city)), ''), 'Unknown'),\n        YEAR(order_date),\n        MONTH(order_date)\n),\nStoreRevenue AS\n(\n    SELECT\n        COALESCE(NULLIF(LTRIM(RTRIM(city)), ''), 'Unknown') AS city,\n        transaction_year AS revenue_year,\n        transaction_month AS revenue_month,\n        SUM(net_amount) AS store_revenue,\n        COUNT(*) AS store_transaction_count\n    FROM dbo.fact_store_transactions\n    GROUP BY\n        COALESCE(NULLIF(LTRIM(RTRIM(city)), ''), 'Unknown'),\n        transaction_year,\n        transaction_month\n)\nINSERT INTO dbo.agg_monthly_revenue\n(\n    city,\n    revenue_year,\n    revenue_month,\n    online_order_revenue,\n    store_revenue,\n    total_revenue,\n    online_order_count,\n    store_transaction_count\n)\nSELECT\n    COALESCE(o.city, s.city),\n    COALESCE(o.revenue_year, s.revenue_year),\n    COALESCE(o.revenue_month, s.revenue_month),\n    CAST(ISNULL(o.online_order_revenue, 0) AS DECIMAL(18,2)),\n    CAST(ISNULL(s.store_revenue, 0) AS DECIMAL(18,2)),\n    CAST(\n        ISNULL(o.online_order_revenue, 0)\n        + ISNULL(s.store_revenue, 0)\n        AS DECIMAL(18,2)\n    ),\n    ISNULL(o.online_order_count, 0),\n    ISNULL(s.store_transaction_count, 0)\nFROM OnlineRevenue o\nFULL OUTER JOIN StoreRevenue s\n    ON o.city = s.city\n    AND o.revenue_year = s.revenue_year\n    AND o.revenue_month = s.revenue_month;\n\nCOMMIT TRANSACTION;"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "SQL_Build_Product_Performance",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "SQL_Build_Monthly_Revenue",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_sql_retailcorp",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "NonQuery",
+							"text": "\nSET XACT_ABORT ON;\n\nBEGIN TRANSACTION;\n\nDELETE FROM dbo.agg_product_performance;\n\nWITH ProductSales AS\n(\n    SELECT\n        product_id,\n        SUM(quantity) AS total_units_sold,\n        SUM(line_total) AS total_revenue,\n        COUNT(DISTINCT order_id) AS total_orders\n    FROM dbo.fact_order_items\n    WHERE product_id IS NOT NULL\n    GROUP BY product_id\n),\nProductReturns AS\n(\n    SELECT\n        oi.product_id,\n        COUNT(DISTINCT r.return_id) AS total_returns\n    FROM dbo.fact_returns r\n    INNER JOIN dbo.fact_order_items oi\n        ON r.order_id = oi.order_id\n    WHERE oi.product_id IS NOT NULL\n      AND r.rejected_flag = 0\n    GROUP BY oi.product_id\n)\nINSERT INTO dbo.agg_product_performance\n(\n    product_id,\n    product_name,\n    category,\n    sub_category,\n    total_units_sold,\n    total_revenue,\n    total_returns,\n    return_rate_pct,\n    current_stock_qty\n)\nSELECT\n    p.product_id,\n    p.product_name,\n    p.category,\n    p.sub_category,\n    ISNULL(s.total_units_sold, 0),\n    CAST(ISNULL(s.total_revenue, 0) AS DECIMAL(18,2)),\n    ISNULL(r.total_returns, 0),\n    CAST(\n        CASE\n            WHEN ISNULL(s.total_orders, 0) = 0 THEN 0\n            ELSE\n                ISNULL(r.total_returns, 0) * 100.0\n                / s.total_orders\n        END\n        AS DECIMAL(6,2)\n    ),\n    ISNULL(p.stock_quantity, 0)\nFROM dbo.dim_products p\nLEFT JOIN ProductSales s\n    ON p.product_id = s.product_id\nLEFT JOIN ProductReturns r\n    ON p.product_id = r.product_id;\n\nCOMMIT TRANSACTION;\n"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "SQL_Build_Customer_Summary",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "SQL_Build_Product_Performance",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_sql_retailcorp",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "NonQuery",
+							"text": "\nSET XACT_ABORT ON;\n\nBEGIN TRANSACTION;\n\nDELETE FROM dbo.agg_customer_summary;\n\nWITH CustomerOrders AS\n(\n    SELECT\n        customer_id,\n        COUNT(*) AS total_orders,\n        SUM(total_amount) AS total_spend,\n        AVG(total_amount) AS avg_order_value,\n        MAX(order_date) AS last_order_date\n    FROM dbo.fact_orders\n    WHERE customer_id IS NOT NULL\n    GROUP BY customer_id\n)\nINSERT INTO dbo.agg_customer_summary\n(\n    customer_id,\n    full_name,\n    city,\n    tier,\n    segment,\n    total_orders,\n    total_spend,\n    avg_order_value,\n    last_order_date,\n    loyalty_points\n)\nSELECT\n    c.customer_id,\n    CONCAT(c.first_name, ' ', c.last_name),\n    c.city,\n    c.tier,\n    c.segment,\n    ISNULL(o.total_orders, 0),\n    CAST(ISNULL(o.total_spend, 0) AS DECIMAL(16,2)),\n    CAST(ISNULL(o.avg_order_value, 0) AS DECIMAL(12,2)),\n    o.last_order_date,\n    c.loyalty_points\nFROM dbo.dim_customers c\nLEFT JOIN CustomerOrders o\n    ON c.customer_id = o.customer_id;\n\nCOMMIT TRANSACTION;\n"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			}
+		],
+		"annotations": [],
+		"lastPublishTime": "2026-12-05T18:40:10Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

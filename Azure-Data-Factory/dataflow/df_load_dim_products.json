@@ -1,0 +1,129 @@
+{
+	"name": "df_load_dim_products",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_products",
+						"type": "DatasetReference"
+					},
+					"name": "SrcProducts"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_dim_products",
+						"type": "DatasetReference"
+					},
+					"name": "SinkProducts",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "CtDatatype"
+				},
+				{
+					"name": "DrvProduct"
+				},
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "upsertProd"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          product_id as string,",
+				"          product_name as string,",
+				"          category as string,",
+				"          sub_category as string,",
+				"          supplier_id as string,",
+				"          unit_price as string,",
+				"          cost_price as string,",
+				"          stock_quantity as string,",
+				"          reorder_level as string,",
+				"          weight_kg as string,",
+				"          is_active as integer,",
+				"          launch_date as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> SrcProducts",
+				"SrcProducts cast(output(",
+				"          unit_price as decimal(10,0) '000,000,000.000',",
+				"          cost_price as decimal(10,0) '000,000,000.000',",
+				"          stock_quantity as integer,",
+				"          reorder_level as integer,",
+				"          weight_kg as decimal(10,0) '000,000,000.000',",
+				"          launch_date as date 'yyyy-MM-dd'",
+				"     ),",
+				"     errors: true) ~> CtDatatype",
+				"CtDatatype derive(is_discontinued = iif(is_active == 0, true(), false())) ~> DrvProduct",
+				"DrvProduct select(mapColumn(",
+				"          product_id,",
+				"          product_name,",
+				"          category,",
+				"          sub_category,",
+				"          supplier_id,",
+				"          unit_price,",
+				"          cost_price,",
+				"          stock_quantity,",
+				"          reorder_level,",
+				"          weight_kg,",
+				"          launch_date,",
+				"          is_discontinued",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectcolumns alterRow(upsertIf(true())) ~> upsertProd",
+				"upsertProd sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     input(",
+				"          product_id as string,",
+				"          product_name as string,",
+				"          category as string,",
+				"          sub_category as string,",
+				"          supplier_id as string,",
+				"          unit_price as decimal(12,2),",
+				"          cost_price as decimal(12,2),",
+				"          stock_quantity as integer,",
+				"          reorder_level as integer,",
+				"          weight_kg as decimal(8,2),",
+				"          is_discontinued as boolean,",
+				"          launch_date as date",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:false,",
+				"     updateable:false,",
+				"     upsertable:true,",
+				"     keys:['product_id'],",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          product_id,",
+				"          product_name,",
+				"          category,",
+				"          sub_category,",
+				"          supplier_id,",
+				"          unit_price,",
+				"          cost_price,",
+				"          stock_quantity,",
+				"          reorder_level,",
+				"          weight_kg,",
+				"          is_discontinued,",
+				"          launch_date",
+				"     )) ~> SinkProducts"
+			]
+		}
+	}
+}

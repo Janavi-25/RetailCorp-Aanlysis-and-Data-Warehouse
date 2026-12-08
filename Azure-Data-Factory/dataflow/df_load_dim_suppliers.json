@@ -1,0 +1,135 @@
+{
+	"name": "df_load_dim_suppliers",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_suppliers",
+						"type": "DatasetReference"
+					},
+					"name": "SrcSupplier"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_dim_suppliers",
+						"type": "DatasetReference"
+					},
+					"name": "SinkSuppiler",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "CtDatatype"
+				},
+				{
+					"name": "DrvSupplier"
+				},
+				{
+					"name": "Selsupplier"
+				},
+				{
+					"name": "UpsertSupplier"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          supplier_id as string,",
+				"          supplier_name as string,",
+				"          contact_person as string,",
+				"          email as string,",
+				"          phone as string,",
+				"          city as string,",
+				"          country as string,",
+				"          payment_terms_days as string,",
+				"          rating as string,",
+				"          contract_start_date as string,",
+				"          contract_end_date as string,",
+				"          is_active as string,",
+				"          gst_number as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> SrcSupplier",
+				"SrcSupplier cast(output(",
+				"          payment_terms_days as integer,",
+				"          rating as decimal(10,0) '000,000,000.000',",
+				"          contract_start_date as date 'yyyy-MM-dd',",
+				"          contract_end_date as date 'yyyy-MM-dd',",
+				"          is_active as boolean",
+				"     ),",
+				"     errors: true) ~> CtDatatype",
+				"CtDatatype derive(is_contract_active = iif(isNull(contract_end_date), false(), contract_end_date >= currentDate())) ~> DrvSupplier",
+				"DrvSupplier select(mapColumn(",
+				"          supplier_id,",
+				"          supplier_name,",
+				"          contact_person,",
+				"          email,",
+				"          phone,",
+				"          city,",
+				"          country,",
+				"          payment_terms_days,",
+				"          rating,",
+				"          contract_start_date,",
+				"          contract_end_date,",
+				"          is_active,",
+				"          gst_number,",
+				"          is_contract_active",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> Selsupplier",
+				"Selsupplier alterRow(upsertIf(true())) ~> UpsertSupplier",
+				"UpsertSupplier sink(allowSchemaDrift: false,",
+				"     validateSchema: true,",
+				"     input(",
+				"          supplier_id as string,",
+				"          supplier_name as string,",
+				"          contact_person as string,",
+				"          email as string,",
+				"          phone as string,",
+				"          city as string,",
+				"          country as string,",
+				"          payment_terms_days as integer,",
+				"          rating as decimal(3,1),",
+				"          contract_start_date as date,",
+				"          contract_end_date as date,",
+				"          is_contract_active as boolean,",
+				"          is_active as boolean,",
+				"          gst_number as string",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:false,",
+				"     updateable:false,",
+				"     upsertable:true,",
+				"     keys:['supplier_id'],",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          supplier_id,",
+				"          supplier_name,",
+				"          contact_person,",
+				"          email,",
+				"          phone,",
+				"          city,",
+				"          country,",
+				"          payment_terms_days,",
+				"          rating,",
+				"          contract_start_date,",
+				"          contract_end_date,",
+				"          is_contract_active,",
+				"          is_active,",
+				"          gst_number",
+				"     )) ~> SinkSuppiler"
+			]
+		}
+	}
+}

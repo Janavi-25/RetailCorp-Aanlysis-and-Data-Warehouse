@@ -1,0 +1,151 @@
+{
+	"name": "pl_master_etl",
+	"properties": {
+		"activities": [
+			{
+				"name": "Execute_Load_Dimensions",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "SQL_Cleanup_Target_Tables",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_load_dimensions",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "SQL_Cleanup_Target_Tables",
+				"type": "Script",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "ls_sql_retailcorp",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "NonQuery",
+							"text": "\nSET XACT_ABORT ON;\n\nBEGIN TRANSACTION;\n\n-- Delete fact records first\nDELETE FROM dbo.fact_order_items;\nDELETE FROM dbo.fact_orders;\nDELETE FROM dbo.fact_store_transactions;\nDELETE FROM dbo.fact_inventory_snapshots;\nDELETE FROM dbo.fact_returns;\n\n-- Delete dimension records after dependent facts\nDELETE FROM dbo.dim_products;\nDELETE FROM dbo.dim_customers;\nDELETE FROM dbo.dim_suppliers;\nDELETE FROM dbo.dim_employees;\nDELETE FROM dbo.dim_warehouses;\n\nCOMMIT TRANSACTION;\n"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "Execute_Load_Fact_Orders",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Execute_Load_Dimensions",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_load_fact_orders",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "pl_load_store_transactions",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Execute_Load_Fact_Orders",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_load_store_transactions",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "pl_load_inventory_returns",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "pl_load_store_transactions",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_load_inventory_returns",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "pl_build_aggregations",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "pl_load_inventory_returns",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_build_aggregations",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			}
+		],
+		"annotations": [],
+		"lastPublishTime": "2026-12-05T20:40:14Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

@@ -1,0 +1,11 @@
+{
+	"name": "ls_keyvault_retailcorp",
+	"type": "Microsoft.DataFactory/factories/linkedservices",
+	"properties": {
+		"annotations": [],
+		"type": "AzureKeyVault",
+		"typeProperties": {
+			"baseUrl": "https://kv-retailcorp-dev.vault.azure.net/"
+		}
+	}
+}

@@ -1,0 +1,25 @@
+{
+	"name": "tr_master_etl_daily",
+	"properties": {
+		"annotations": [],
+		"runtimeState": "Started",
+		"pipelines": [
+			{
+				"pipelineReference": {
+					"referenceName": "pl_master_etl",
+					"type": "PipelineReference"
+				}
+			}
+		],
+		"type": "ScheduleTrigger",
+		"typeProperties": {
+			"recurrence": {
+				"frequency": "Hour",
+				"interval": 24,
+				"startTime": "2026-12-05T20:30:00",
+				"endTime": "2026-12-06T03:15:00",
+				"timeZone": "India Standard Time"
+			}
+		}
+	}
+}

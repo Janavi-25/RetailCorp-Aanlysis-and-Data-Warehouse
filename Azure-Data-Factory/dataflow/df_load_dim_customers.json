@@ -1,0 +1,129 @@
+{
+	"name": "df_load_dim_customers",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "ds_bronze_customers",
+						"type": "DatasetReference"
+					},
+					"name": "SrcCustomers"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "ds_sql_dim_customers",
+						"type": "DatasetReference"
+					},
+					"name": "SinkCustomer",
+					"rejectedDataLinkedService": {
+						"referenceName": "ls_blob_retailcorp",
+						"type": "LinkedServiceReference"
+					}
+				}
+			],
+			"transformations": [
+				{
+					"name": "FltActiveCustomer"
+				},
+				{
+					"name": "DrvCustomer"
+				},
+				{
+					"name": "selectcolumns"
+				},
+				{
+					"name": "UpsertCustomer"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          customer_id as string,",
+				"          first_name as string,",
+				"          last_name as string,",
+				"          email as string,",
+				"          phone as string,",
+				"          city as string,",
+				"          state as string,",
+				"          pincode as string,",
+				"          tier as string,",
+				"          segment as string,",
+				"          registration_date as string,",
+				"          is_active as integer,",
+				"          credit_limit as decimal(10,0) '000,000,000.000',",
+				"          loyalty_points as integer '000'",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> SrcCustomers",
+				"SrcCustomers filter(is_active == 1) ~> FltActiveCustomer",
+				"FltActiveCustomer derive({phone } = toString(phone),",
+				"          pincode = toString(pincode),",
+				"          registration_date = toDate(registration_date, 'yyyy-MM-dd')) ~> DrvCustomer",
+				"DrvCustomer select(mapColumn(",
+				"          customer_id,",
+				"          first_name,",
+				"          last_name,",
+				"          email,",
+				"          phone,",
+				"          city,",
+				"          state,",
+				"          pincode,",
+				"          tier,",
+				"          segment,",
+				"          registration_date,",
+				"          credit_limit,",
+				"          loyalty_points,",
+				"          tier",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> selectcolumns",
+				"selectcolumns alterRow(upsertIf(true())) ~> UpsertCustomer",
+				"UpsertCustomer sink(allowSchemaDrift: false,",
+				"     validateSchema: true,",
+				"     input(",
+				"          customer_id as string,",
+				"          first_name as string,",
+				"          last_name as string,",
+				"          email as string,",
+				"          phone as string,",
+				"          city as string,",
+				"          state as string,",
+				"          pincode as string,",
+				"          tier as string,",
+				"          segment as string,",
+				"          registration_date as date,",
+				"          credit_limit as decimal(12,2),",
+				"          loyalty_points as integer",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:false,",
+				"     updateable:false,",
+				"     upsertable:true,",
+				"     keys:['customer_id'],",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          customer_id,",
+				"          first_name,",
+				"          last_name,",
+				"          email,",
+				"          phone,",
+				"          city,",
+				"          state,",
+				"          pincode,",
+				"          tier,",
+				"          segment,",
+				"          registration_date,",
+				"          credit_limit,",
+				"          loyalty_points",
+				"     )) ~> SinkCustomer"
+			]
+		}
+	}
+}
